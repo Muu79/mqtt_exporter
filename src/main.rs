@@ -32,20 +32,22 @@ async fn main() {
         cli.environment.mqtt_port,
         cli.environment.mqtt_username.as_deref(),
         cli.environment.mqtt_password.as_deref(),
-    ).await;
+    )
+    .await;
 
-    mqtt_client.subscribe_all(&cli.environment.mqtt_topics).await;
+    mqtt_client
+        .subscribe_all(&cli.environment.mqtt_topics)
+        .await;
 
     while let Ok(notification) = event_loop.poll().await {
-        println!("Received MQTT notification: {:?}", notification);
-        if let rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish)) = notification {
+        info!("Received MQTT notification: {:?}", notification);
+        if let Incoming(Publish(publish)) = notification {
             let payload = serde_json::from_slice::<MqttPayload>(&publish.payload[..]);
             if let Ok(payload) = payload {
-                println!("Parsed MQTT payload: {:?}", payload);
+                info!("Parsed MQTT payload: {:?}", payload);
             } else {
-                eprintln!("Failed to parse MQTT payload: {:?}", payload.err());
+                error!("Failed to parse MQTT payload: {:?}", payload.err());
             }
         }
     }
-
 }

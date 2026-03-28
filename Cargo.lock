@@ -964,6 +964,7 @@ name = "mqtt_exporter"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "clap",
  "config",
  "prometheus",

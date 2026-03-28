@@ -1,5 +1,7 @@
 {
     "cSpell.words": [
-        "mqtt"
+        "flavor",
+        "mqtt",
+        "rumqttc"
     ]
 }
