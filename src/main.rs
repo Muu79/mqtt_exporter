@@ -1,14 +1,32 @@
+pub mod backends;
 pub mod cli;
 pub mod mqtt;
 pub mod types;
-use cli::Cli;
 use clap::Parser;
-use types::MqttPayload;
+use cli::Cli;
+use rumqttc::{Event::Incoming, Packet::Publish};
+use tracing::{error, info, debug, Level};
+use tracing_subscriber::fmt;
+use types::mqtt::MqttPayload;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    debug!("Parsing command line arguments");
     let cli = Cli::parse();
+    debug!("Parsed command line arguments: {:?}", cli);
     
+    fmt().with_max_level(match cli.verbose {
+        0 => Level::ERROR,
+        1 => Level::WARN,
+        2 => Level::INFO,
+        _ => Level::DEBUG,
+    }).init();
+
+    info!("Starting MQTT Exporter");
+    info!(
+        "Starting MQTT client with configuration: {:?}",
+        cli.environment
+    );
     let (mqtt_client, mut event_loop) = mqtt::MqttClient::new(
         &cli.environment.mqtt_host,
         cli.environment.mqtt_port,

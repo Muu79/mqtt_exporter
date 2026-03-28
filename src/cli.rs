@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-
 use clap::{Args, Parser};
 
 #[derive(Parser, Debug)]
@@ -14,7 +13,8 @@ pub struct Cli {
     #[command(flatten)]
     pub environment: EnvOptions,
 
-    #[arg(long, short = 'v', help = "Enable verbose logging (repeat for more verbosity)", action = clap::ArgAction::Count)]
+    #[arg(long, short = 'v', help = "Enable verbose logging (repeat for more verbosity)", 
+    long_help = "Enable verbose logging (repeat for more verbosity 1-3 (warn, info, debug))", action = clap::ArgAction::Count)]
     pub verbose: u8,
 }
 
