@@ -1,0 +1,27 @@
+[mqtt]
+# host = "192.168.1.10"
+# port = 1883
+# client_id = "mqtt-exporter"
+# username = "user"       # or MQTT_EXPORTER_MQTT__USERNAME env var
+# password = "secret"     # or MQTT_EXPORTER_MQTT__PASSWORD env var
+
+[victoria_metrics]
+# url = "http://127.0.0.1:8428"
+# push_interval_ms = 5000
+
+[[topics]]
+# pattern = "topic/subtopic/sensor"
+# labels = { plug = "kitchen", location = "kitchen" }
+
+    [[topics.fields]]
+    # path = "ENERGY.Power"
+    # metric = "plug_power_watts"
+
+    [[topics.fields]]
+    # path = "ENERGY.Today"
+    # metric = "plug_energy_kwh_today"
+
+    [[topics.fields]]
+    # path = "ENERGY.Total"
+    # metric = "plug_energy_kwh_total"
+
