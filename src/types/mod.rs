@@ -1,11 +1,12 @@
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-#[derive(Debug, Deserialize, Serialize)]
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MetricSample {
     pub name : String,
-    pub value: f64,
-    pub labels: Vec<(String, String)>,
-    pub timestamp: u64,
+    pub value: Value,
+    pub labels: HashMap<String, String>,
+    pub timestamp: i64,
 }
-
-pub mod mqtt;

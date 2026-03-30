@@ -1,7 +1,7 @@
 use rumqttc::{AsyncClient, EventLoop, MqttOptions, QoS};
 
 pub struct MqttClient {
-    client: AsyncClient,
+    pub client: AsyncClient,
 }
 
 impl MqttClient {
@@ -11,7 +11,7 @@ impl MqttClient {
             mqtt_options.set_credentials(user, pass);
         }
         let (client, event_loop) = AsyncClient::new(mqtt_options, 10);
-    
+
         (MqttClient { client }, event_loop)
     }
 
@@ -19,7 +19,8 @@ impl MqttClient {
         self.client.subscribe(topic, QoS::AtMostOnce).await.unwrap();
     }
 
-    pub async fn subscribe_all<'a, T>(&self, topics: T) where T: IntoIterator<Item = &'a String> {
+    pub async fn subscribe_all<'a, T>(&self, topics: T) 
+    where T: IntoIterator<Item = &'a str> + Iterator<Item = &'a str> {
         for topic in topics {
             self.subscribe(topic).await;
         }
