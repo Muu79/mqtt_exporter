@@ -3,7 +3,7 @@ use reqwest::Client;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use crate::{backends::Backend, types::MetricSample};
 
@@ -52,6 +52,10 @@ impl Backend for VmBackend {
     }
 
     async fn flush(&mut self) -> Result<(), anyhow::Error> {
+        if self.buffer_size == 0 {
+            warn!("Flush called when buffer is empty, consider increasing push_interval");
+            return Ok(());
+        }
         info!(
             "Pushing {} time-series containing {} metrics to VM backend at {}",
             self.metrics.len(),
@@ -86,7 +90,11 @@ impl Backend for VmBackend {
             }
         }
 
-        self.metrics.clear();
+        debug!("Clearing VM metrics buffer after flush");
+        self.metrics.iter_mut().for_each(|(_, metric)| {
+            metric.values.clear();
+            metric.timestamps.clear()
+        });
         self.buffer_size = 0;
         Ok(())
     }
