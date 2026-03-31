@@ -5,10 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use tracing::{debug, error, info};
 
-use crate::{
-    backends::Backend,
-    types::{MetricSample},
-};
+use crate::{backends::Backend, types::MetricSample};
 
 pub struct VmBackend {
     endpoint: String,
@@ -37,7 +34,10 @@ impl Backend for VmBackend {
             existing.values.push(metric.value);
             existing.timestamps.push(metric.timestamp);
             if self.buffer_size >= self.buffer_max {
-                debug!("Buffer size {} exceeded max {}, flushing metrics", self.buffer_size, self.buffer_max);
+                debug!(
+                    "Buffer size {} exceeded max {}, flushing metrics",
+                    self.buffer_size, self.buffer_max
+                );
                 self.flush().await?;
                 return Ok(());
             }
@@ -48,12 +48,16 @@ impl Backend for VmBackend {
                 .insert(metric.name.clone(), VMSample::from(metric));
         }
         self.buffer_size += 1;
-        info!("Num of metrics: {}", self.metrics.len());
         Ok(())
     }
 
     async fn flush(&mut self) -> Result<(), anyhow::Error> {
-        info!("Pushing {} time-series containing {} metrics to VM backend at {}", self.metrics.len(), self.buffer_size, self.endpoint);
+        info!(
+            "Pushing {} time-series containing {} metrics to VM backend at {}",
+            self.metrics.len(),
+            self.buffer_size,
+            self.endpoint
+        );
         let mut requests = Vec::new();
         for (name, sample) in self.metrics.iter() {
             debug!("Pushing metric: {}", name);
@@ -66,13 +70,15 @@ impl Backend for VmBackend {
                     .body(serde_json::to_string(sample)?)
                     .send(),
             );
-            info!("Pushed metric: {}", serde_json::to_string(sample)?);
         }
 
         for request in requests {
             match request.await {
                 Ok(response) => {
-                    debug!("Successfully pushed metrics to VM backend, response status: {}", response.status());
+                    debug!(
+                        "Successfully pushed metrics to VM backend, response status: {}",
+                        response.status()
+                    );
                 }
                 Err(e) => {
                     error!("Failed to push metric to VM backend: {:?}", e);
@@ -85,7 +91,6 @@ impl Backend for VmBackend {
         Ok(())
     }
 }
-
 
 #[derive(Serialize, Debug)]
 pub struct VMSample {
