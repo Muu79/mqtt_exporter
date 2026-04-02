@@ -3,20 +3,18 @@ pub mod cli;
 pub mod config;
 pub mod mqtt;
 pub mod types;
-use std::time::UNIX_EPOCH;
+use std::{path::PathBuf, time::UNIX_EPOCH};
 
 use anyhow::anyhow;
 use clap::Parser;
 use cli::Cli;
-use rumqttc::{
-    Event::Incoming, EventLoop, Packet::Publish,
-};
+use rumqttc::{Event::Incoming, EventLoop, Packet::Publish};
 use tokio::time::MissedTickBehavior;
-use tracing::{Level, debug, error, info};
+use tracing::{Level, debug, error, info, warn};
 use tracing_subscriber::fmt;
 
 use crate::{
-    config::AppConfig,
+    config::{AppConfig, BackendConfig},
     mqtt::{MqttClient, MqttPayload},
     types::MetricSample,
 };
@@ -25,25 +23,52 @@ use crate::{
 async fn main() -> Result<(), anyhow::Error> {
     let (mqtt_client, event_loop, config) = startup().await?;
     info!("Subscribing to MQTT topics");
-    debug!("Topics: {:?}", config.topics);
     mqtt_client
-        .subscribe_all(config.topics.iter().map(|topic| topic.pattern.as_ref()))
+        .subscribe_all(config.topics.iter().map(|topic| {
+            debug!("Subscribing to topic: {}", topic.pattern);
+            topic.pattern.as_ref()
+        }))
         .await;
 
-    debug!("Building HTTP Client");
-    let client = reqwest::Client::new();
-
     info!("Initializing backends");
-    let mut backends: Vec<Box<dyn backends::Backend>> = Vec::new();
-    // just vm for now
-    backends.push(Box::new(backends::vm::VmBackend::new(
-        config.backends[0].endpoint.clone(),
-        client.clone(),
-        None,
-    )));
+    let mut backends: Vec<Box<dyn backends::Backend>> = build_backends(&config);
 
     poll_loop(&mut backends, event_loop, config).await?;
 
+    Ok(())
+}
+
+async fn parse_config(path: PathBuf) -> Result<AppConfig, anyhow::Error> {
+    match std::fs::read_to_string(&path) {
+        Ok(config_text) => match toml::from_str::<AppConfig>(&config_text) {
+            Ok(config) => return Ok(config),
+            Err(e) => warn!(
+                "Failed to parse config file at {:?}: {:?}, use the provided \
+                config.example.toml as a template to structure yours, \
+                or remove the --config argument to use the default configuration path",
+                path, e
+            ),
+        },
+        Err(e) => {
+            return Err(anyhow!(
+                "Failed to read specified config file at {:?}: {:?}
+                Please ensure the file exists and is readable, or remove \
+                the --config argument to use the default configuration path",
+                path,
+                e
+            ));
+        }
+    };
+    let default_config = AppConfig::default();
+    Ok(default_config)
+}
+
+async fn write_default_config(path: PathBuf) -> Result<(), anyhow::Error> {
+    let default_config = AppConfig::default();
+    let config_text = toml::to_string_pretty(&default_config)
+        .map_err(|e| anyhow!("Failed to serialize default config: {:?}", e))?;
+    std::fs::write(&path, config_text)
+        .map_err(|e| anyhow!("Failed to write default config to {:?}: {:?}", path, e))?;
     Ok(())
 }
 
@@ -62,7 +87,33 @@ async fn startup() -> Result<(MqttClient, EventLoop, AppConfig), anyhow::Error> 
     debug!("Parsed CLI arguments: {:?}", cli);
 
     debug!("Parsing configuration file");
-    let config: AppConfig = toml::from_str(std::fs::read_to_string(&cli.config)?.as_str())?;
+    let config = if let Some(config_path) = cli.config {
+        debug!(
+            "Using configuration file from CLI argument: {:?}",
+            config_path
+        );
+        parse_config(config_path).await?
+    } else {
+        let default_path = AppConfig::get_os_default_config_path();
+        debug!(
+            "No configuration file specified, using OS default path: {:?}",
+            default_path
+        );
+        if !default_path.exists() {
+            info!(
+                "Default configuration file not found at {:?}, writing default configuration",
+                default_path
+            );
+            write_default_config(default_path.clone()).await?;
+            info!(
+                "Default configuration written to {:?}, please edit this file with your MQTT \
+                 and backend settings before restarting the application",
+                default_path
+            );
+            std::process::exit(0);
+        }
+        parse_config(default_path).await?
+    };
 
     info!("Starting MQTT Exporter");
     debug!("Starting MQTT client with configuration: {:?}", config.mqtt);
@@ -77,12 +128,23 @@ async fn startup() -> Result<(MqttClient, EventLoop, AppConfig), anyhow::Error> 
     Ok((mqtt_client, event_loop, config))
 }
 
+fn build_backends(config: &AppConfig) -> Vec<Box<dyn backends::Backend>> {
+    let mut backends: Vec<Box<dyn backends::Backend>> = Vec::new();
+    for backend_config in &config.backends.backend {
+        debug!("Initializing backend with config: {:?}", backend_config);
+        backends.push(BackendConfig::to_named_backend(backend_config));
+    }
+    backends
+}
+
 async fn poll_loop(
     backends: &mut Vec<Box<dyn backends::Backend>>,
     mut event_loop: EventLoop,
     config: AppConfig,
 ) -> Result<(), anyhow::Error> {
-    let mut flush_timer = tokio::time::interval(std::time::Duration::from_secs(10));
+    let mut flush_timer = tokio::time::interval(std::time::Duration::from_millis(
+        config.backends.push_interval_ms,
+    ));
     flush_timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
     flush_timer.tick().await; // tick immediately to avoid waiting on first flush
     loop {
@@ -114,11 +176,17 @@ async fn handle_mqtt_notification(
         let topic_config = config
             .topics
             .iter()
-            .find(|topic| topic.pattern == publish.topic)
-            .ok_or(anyhow!(
-                "No matching topic configuration for received MQTT topic: {}",
+            .find(|topic| topic.pattern == publish.topic);
+        if topic_config.is_none() {
+            warn!(
+                "No topic configuration found for received topic: {}",
                 publish.topic
-            ))?;
+            );
+            return Ok(());
+        }
+        let topic_config = topic_config.unwrap();
+        debug!("Matched MQTT topic to configuration: {:?}", topic_config);
+
         let payload = serde_json::from_slice::<MqttPayload>(&publish.payload[..]);
         if let Ok(payload) = payload {
             debug!("Parsed MQTT payload: {:?}", payload);

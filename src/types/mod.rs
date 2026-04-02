@@ -5,7 +5,7 @@ use serde_json::Value;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MetricSample {
-    pub name : String,
+    pub name: String,
     pub value: Value,
     pub labels: HashMap<String, String>,
     pub timestamp: i64,

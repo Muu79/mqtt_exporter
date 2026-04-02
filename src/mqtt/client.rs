@@ -5,7 +5,12 @@ pub struct MqttClient {
 }
 
 impl MqttClient {
-    pub async fn new(host: &str, port: u16, username: Option<&str>, password: Option<&str>) -> (Self, EventLoop) {
+    pub async fn new(
+        host: &str,
+        port: u16,
+        username: Option<&str>,
+        password: Option<&str>,
+    ) -> (Self, EventLoop) {
         let mut mqtt_options = MqttOptions::new("mqtt_exporter", host, port);
         if let (Some(user), Some(pass)) = (username, password) {
             mqtt_options.set_credentials(user, pass);
@@ -19,8 +24,10 @@ impl MqttClient {
         self.client.subscribe(topic, QoS::AtMostOnce).await.unwrap();
     }
 
-    pub async fn subscribe_all<'a, T>(&self, topics: T) 
-    where T: IntoIterator<Item = &'a str> + Iterator<Item = &'a str> {
+    pub async fn subscribe_all<'a, T>(&self, topics: T)
+    where
+        T: IntoIterator<Item = &'a str> + Iterator<Item = &'a str>,
+    {
         for topic in topics {
             self.subscribe(topic).await;
         }

@@ -1,5 +1,5 @@
-use std::path::PathBuf;
 use clap::Parser;
+use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -10,8 +10,8 @@ use clap::Parser;
     long_about = None
 )]
 pub struct Cli {
-    #[arg(long, short = 'c', help = "Path to configuration file (TOML format)", required = true)]
-    pub config: PathBuf,
+    #[arg(long, short = 'c', help = "Path to configuration file (TOML format)")]
+    pub config: Option<PathBuf>,
 
     #[arg(long, short = 'v', help = "Enable verbose logging (repeat for more verbosity)",
     long_help = "Enable verbose logging (repeat for more verbosity 1-3 (warn, info, debug))", action = clap::ArgAction::Count)]
