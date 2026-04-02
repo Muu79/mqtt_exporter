@@ -1,27 +1,71 @@
-[mqtt]
-# host = "192.168.1.10"
-# port = 1883
-# client_id = "mqtt-exporter"
-# username = "user"       # or MQTT_EXPORTER_MQTT__USERNAME env var
-# password = "secret"     # or MQTT_EXPORTER_MQTT__PASSWORD env var
+# mqtt-exporter configuration
+# Copy this file to your desired path and pass it with --config /path/to/config.toml
 
-[victoria_metrics]
-# url = "http://127.0.0.1:8428"
-# push_interval_ms = 5000
+# ── MQTT broker ───────────────────────────────────────────────────────────────
+[mqtt]
+host = "192.168.1.10"
+port = 1883
+client_id = "mqtt-exporter"
+# username = "mqttuser"
+# password = "secret"
+
+# ── Backends ──────────────────────────────────────────────────────────────────
+[backends]
+  # Global settings apply to all backends unless overridden
+  [backends.global]
+  push_interval_ms = 10000   # flush every 10 seconds
+  buffer_size = 1000         # also flush if this many samples accumulate
+
+  # VictoriaMetrics native push (/api/v1/import)
+  [[backends.backend]]
+  name = "victoria_metrics"
+  endpoint = "http://192.168.1.20:8428/api/v1/import"
+  # buffer_size = 500        # override global buffer_size for this backend
+
+  # Add more backends here as needed:
+  # [[backends.backend]]
+  # name = "victoria_metrics"
+  # endpoint = "http://secondary-vm:8428/api/v1/import"
+
+# ── Topics ────────────────────────────────────────────────────────────────────
+# Each [[topics]] block subscribes to one MQTT topic pattern.
+# labels are attached to every metric sample from this topic.
+# fields define which JSON payload keys to extract and what metric name to use.
 
 [[topics]]
-# pattern = "topic/subtopic/sensor"
-# labels = { plug = "kitchen", location = "kitchen" }
+pattern = "zigbee2mqtt/My Plug"
+labels = { device = "my_plug", location = "living_room" }
 
-    [[topics.fields]]
-    # path = "ENERGY.Power"
-    # metric = "plug_power_watts"
+  [[topics.fields]]
+  path = "power"           # JSON key in the MQTT payload
+  metric = "plug_power_watts"
 
-    [[topics.fields]]
-    # path = "ENERGY.Today"
-    # metric = "plug_energy_kwh_today"
+  [[topics.fields]]
+  path = "energy"
+  metric = "plug_energy_kwh_total"
 
-    [[topics.fields]]
-    # path = "ENERGY.Total"
-    # metric = "plug_energy_kwh_total"
+  [[topics.fields]]
+  path = "current"
+  metric = "plug_current_amps"
 
+  [[topics.fields]]
+  path = "voltage"
+  metric = "plug_voltage_volts"
+
+# Example: second device on a different topic
+# [[topics]]
+# pattern = "zigbee2mqtt/Desk Lamp"
+# labels = { device = "desk_lamp", location = "office" }
+#
+#   [[topics.fields]]
+#   path = "power"
+#   metric = "plug_power_watts"
+
+# Example: Frigate camera stats
+# [[topics]]
+# pattern = "frigate/stats"
+# labels = { source = "frigate" }
+#
+#   [[topics.fields]]
+#   path = "detection_fps"
+#   metric = "frigate_detection_fps"
